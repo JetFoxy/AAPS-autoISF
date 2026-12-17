@@ -19,7 +19,8 @@ data class IobUiState(
 data class CobUiState(
     val text: String = "",
     val carbsReq: Int = 0,
-    val cobValue: Double = 0.0
+    val cobValue: Double = 0.0,
+    val futureCarbs: Double = 0.0
 )
 
 @Immutable

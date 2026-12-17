@@ -94,43 +94,51 @@ class DetermineBasalAutoISF(
         private set
 
 
-    fun enable_smb(profile: OapsProfileAutoIsf, microBolusAllowed: Boolean, meal_data: MealData, target_bg: Double): Boolean {
+    private data class SmbDecision(val enabled: Boolean, val offReason: String? = null)
+
+    fun enable_smb(profile: OapsProfileAutoIsf, microBolusAllowed: Boolean, meal_data: MealData, target_bg: Double): Boolean =
+        enable_smb_decision(profile, microBolusAllowed, meal_data, target_bg).enabled
+
+    private fun enable_smb_decision(profile: OapsProfileAutoIsf, microBolusAllowed: Boolean, meal_data: MealData, target_bg: Double): SmbDecision {
         // disable SMB when a high temptarget is set
         if (!microBolusAllowed) {
-            consoleError.add("SMB disabled (!microBolusAllowed)")
-            return false
+            val message = "SMB disabled (!microBolusAllowed)"
+            consoleError.add(message)
+            return SmbDecision(false, message)
         } else if (!profile.allowSMB_with_high_temptarget && profile.temptargetSet && Constants.isAboveNormalTarget(target_bg)) {
-            consoleError.add("SMB disabled due to high temptarget of $target_bg")
-            return false
+            val message = "SMB disabled due to high temptarget of $target_bg"
+            consoleError.add(message)
+            return SmbDecision(false, message)
         }
 
         // enable SMB/UAM if always-on (unless previously disabled for high temptarget)
         if (profile.enableSMB_always) {
             consoleError.add("SMB enabled due to enableSMB_always")
-            return true
+            return SmbDecision(true)
         }
 
         // enable SMB/UAM (if enabled in preferences) while we have COB
         if (profile.enableSMB_with_COB && meal_data.mealCOB != 0.0) {
             consoleError.add("SMB enabled for COB of ${meal_data.mealCOB}")
-            return true
+            return SmbDecision(true)
         }
 
         // enable SMB/UAM (if enabled in preferences) for a full 6 hours after any carb entry
         // (6 hours is defined in carbWindow in lib/meal/total.js)
         if (profile.enableSMB_after_carbs && meal_data.carbs != 0.0) {
             consoleError.add("SMB enabled for 6h after carb entry")
-            return true
+            return SmbDecision(true)
         }
 
         // enable SMB/UAM (if enabled in preferences) if a low temptarget is set
         if (profile.enableSMB_with_temptarget && (profile.temptargetSet && target_bg < 100)) {
             consoleError.add("SMB enabled for temptarget of ${convert_bg(target_bg)}")
-            return true
+            return SmbDecision(true)
         }
 
-        consoleError.add("SMB disabled (no enableSMB preferences active or no condition satisfied)")
-        return false
+        val message = "SMB disabled (no enableSMB preferences active or no condition satisfied)"
+        consoleError.add(message)
+        return SmbDecision(false, message)
     }
 
     fun reason(rT: RT, msg: String) {
@@ -297,7 +305,6 @@ class DetermineBasalAutoISF(
         val activityRatio = activity.ratio
         val stepActivityDetected = activity.activityDetected
         val stepInactivityDetected = activity.inactivityDetected
-        var sensitivityRatio = 1.0
         val high_temptarget_raises_sensitivity = profile.exercise_mode || profile.high_temptarget_raises_sensitivity
         val normalTarget = Constants.NORMAL_TARGET_MGDL // evaluate high/low temptarget against normal target, not scheduled target (which might change)
         // when temptarget is 160 mg/dL, run 50% basal (120 = 75%; 140 = 60%),  80 mg/dL with low_temptarget_lowers_sensitivity would give 1.5x basal, but is limited to autosens_max (1.2x by default)
@@ -305,25 +312,23 @@ class DetermineBasalAutoISF(
         val resistanceModeActive = profile.low_temptarget_lowers_sensitivity && profile.temptargetSet && Constants.isBelowNormalTarget(target_bg)
         val mgdlHalfBasalTarget = profile.half_basal_exercise_target // already mg/dL, the plugin converts it when building the profile
 
-        if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
-            if (exerciseModeActive || resistanceModeActive) {
-                // w/ target 100, temp target 110 = .89, 120 = 0.8, 140 = 0.67, 160 = .57, and 200 = .44
-                // e.g.: Sensitivity ratio set to 0.8 based on temp target of 120; Adjusting basal from 1.65 to 1.35; ISF from 58.9 to 73.6
-                val resistanceMax = min(1.5, profile.autosens_max)
-                val c = (mgdlHalfBasalTarget - normalTarget).toDouble()
-                if (c * (c + target_bg - normalTarget) <= 0.0) {
-                    sensitivityRatio = resistanceMax
-                } else {
-                    sensitivityRatio = c / (c + target_bg - normalTarget)
-                    sensitivityRatio = min(sensitivityRatio, resistanceMax)
-                    sensitivityRatio = round(sensitivityRatio, 2)
-                }
-                consoleError.add("Sensitivity ratio set to $sensitivityRatio based on temp target of $target_bg; ")
-            } else if (stepActivityDetected || stepInactivityDetected) {
-                sensitivityRatio = activitySensitivityRatio(autosens_data.ratio, activityRatio, stepActivityDetected, profile.autosens_max)
-            }
-        } else {
-            sensitivityRatio = autosens_data.ratio
+        val sensitivityRatio = autoIsfSensitivityRatio(
+            autosensRatio = autosens_data.ratio,
+            activityRatio = activityRatio,
+            activityDetected = stepActivityDetected,
+            inactivityDetected = stepInactivityDetected,
+            exerciseModeActive = exerciseModeActive,
+            resistanceModeActive = resistanceModeActive,
+            targetBg = target_bg,
+            halfBasalExerciseTarget = mgdlHalfBasalTarget.toDouble(),
+            autosensMax = profile.autosens_max,
+            normalTarget = normalTarget.toDouble()
+        )
+        if (exerciseModeActive || resistanceModeActive) {
+            // w/ target 100, temp target 110 = .89, 120 = 0.8, 140 = 0.67, 160 = .57, and 200 = .44
+            // e.g.: Sensitivity ratio set to 0.8 based on temp target of 120; Adjusting basal from 1.65 to 1.35; ISF from 58.9 to 73.6
+            consoleError.add("Sensitivity ratio set to $sensitivityRatio based on temp target of $target_bg; ")
+        } else if (!(stepActivityDetected || stepInactivityDetected)) {
             consoleError.add("Autosens ratio: $sensitivityRatio; ")
         }
         var iobTH_reduction_ratio = 1.0
@@ -397,17 +402,22 @@ class DetermineBasalAutoISF(
         val iobTHtolerance = 130.0
         val iobTHvirtual = iob_threshold_percent * iobTHtolerance / 10000.0 * profile.max_iob * iobTH_reduction_ratio
         var enableSMB = false
+        var smbOffReason: String? = null
         if (microBolusAllowed && loop_wanted_smb != "AAPS") {
-            if (loop_wanted_smb == "enforced" || loop_wanted_smb == "fullLoop") {              // otherwise FL switched SMB off
-                enableSMB = true
+            when (loop_wanted_smb) {
+                "enforced", "fullLoop" -> enableSMB = true              // otherwise FL switched SMB off
+                "blocked"              -> smbOffReason = "SMB disabled: odd target or max IOB 0"
+                "iobTH"                -> smbOffReason = "SMB disabled: IOB above iobTH"
             }
         } else {
-            enableSMB = enable_smb(
+            val decision = enable_smb_decision(
                 profile,
                 microBolusAllowed,
                 meal_data,
                 target_bg
             )
+            enableSMB = decision.enabled
+            smbOffReason = decision.offReason
         }
 
         //calculate BG impact: the amount BG "should" be rising or falling based on insulin activity alone
@@ -931,27 +941,27 @@ class DetermineBasalAutoISF(
         }
 
         if (enableSMB && minGuardBG < threshold) {
-            consoleError.add("minGuardBG ${convert_bg(minGuardBG)} projected below ${convert_bg(threshold)} - disabling SMB")
+            val message = "minGuardBG ${convert_bg(minGuardBG)} projected below ${convert_bg(threshold)} - disabling SMB"
+            consoleError.add(message)
             //rT.reason += "minGuardBG "+minGuardBG+"<"+threshold+": SMB disabled; ";
             enableSMB = false
+            smbOffReason = message
         }
         var maxDeltaPercentage = 0.2           // the AAPS default
         if (loop_wanted_smb == "fullLoop") {   // only if SMB specifically requested, e.g. for full loop
             maxDeltaPercentage = 0.3
         }
         if (maxDelta > maxDeltaPercentage * bg) {
-            consoleError.add("maxDelta ${convert_bg(maxDelta)} > ${100 * maxDeltaPercentage}% of BG ${convert_bg(bg)} - disabling SMB")
+            val message = "maxDelta ${convert_bg(maxDelta)} > ${100 * maxDeltaPercentage}% of BG ${convert_bg(bg)} - disabling SMB"
+            consoleError.add(message)
             rT.reason.append("maxDelta " + convert_bg(maxDelta) + " > " + 100 * maxDeltaPercentage + "% of BG " + convert_bg(bg) + ": SMB disabled; ")
             enableSMB = false
+            smbOffReason = message
         }
 
         // AutoISF fork: the SMB decision of this run, for the triangle in the loop chip of the overview
         lastSmbOn = enableSMB
-        lastSmbOffReason = if (enableSMB) null else when (loop_wanted_smb) {
-            "blocked" -> "SMB disabled: odd target or max IOB 0"
-            "iobTH"   -> "SMB disabled: IOB above iobTH"
-            else      -> consoleError.lastOrNull { it.contains("SMB", ignoreCase = true) && it.contains("disabl", ignoreCase = true) }
-        }
+        lastSmbOffReason = if (enableSMB) null else smbOffReason
 
         consoleError.add("BG projected to remain above ${convert_bg(min_bg)} for $minutesAboveMinBG minutes")
         if (minutesAboveThreshold < 240 || minutesAboveMinBG < 60) {

@@ -98,6 +98,26 @@ class AutosensDataStoreStatusDataTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun `an interpolated bucket takes the source of the nearest reading`() {
+        val store = AutosensDataStoreObject()
+        val newest = minute(0)
+        val readings = (0 until 20).map { k ->
+            val time = newest - T.mins(3L * k).msecs()
+            GV(
+                raw = 0.0, noise = 0.0, value = bgAt(time), timestamp = time,
+                sourceSensor = if (k == 2) SourceSensor.LIBRE_2 else SourceSensor.LIBRE_3, trendArrow = TrendArrow.FLAT
+            )
+        }
+        store.bgReadings = readings
+        store.createBucketedData(aapsLogger, dateUtil)
+
+        // minute(-5) lies between -3 (LIBRE_3, 2 min away) and -6 (LIBRE_2, 1 min away)
+        val bucket = store.getBucketedDataTableCopy()!!.first { it.timestamp == newest - T.mins(5).msecs() }
+        assertThat(bucket.filledGap).isFalse()
+        assertThat(bucket.sourceSensor).isEqualTo(SourceSensor.LIBRE_2)
+    }
+
+    @Test
     fun `5 minute source has no separate status data`() {
         var store = AutosensDataStoreObject()
         for (m in 0 until 60 step 5) {

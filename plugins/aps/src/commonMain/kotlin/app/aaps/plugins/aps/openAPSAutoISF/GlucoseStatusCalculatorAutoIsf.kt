@@ -234,6 +234,7 @@ class GlucoseStatusCalculatorAutoIsf(
                         for (j in 0..i) {
                             if (useRawFit) {
                                 val before = fitSource[j]
+                                if (before.second <= 39) continue
                                 val scaledBg = before.second / scaleBg
                                 sSquares += (scaledBg - yMean).pow(2.0)
                                 val deltaT: Double = (before.first - time0) / 1000.0 / 300
@@ -241,6 +242,7 @@ class GlucoseStatusCalculatorAutoIsf(
                                 sResidualSquares += (scaledBg - bgj/scaleBg).pow(2.0)
                             } else {                            // default case anyway
                                 val before = data[j]
+                                if (before.value <= 39 || before.filledGap) continue
                                 val scaledBg = before.recalculated/ scaleBg
                                 sSquares += (scaledBg - yMean).pow(2.0)
                                 val deltaT: Double = (before.timestamp - time0) / 1000.0 / 300.0

@@ -68,6 +68,16 @@ class GlucoseStatusTestAutoIsf : TestBaseWithProfile() {
         assertThat(glucoseStatus.corrSqu).isWithin(0.001).of(0.9642857142857144) // parabola fit quality
     }
 
+    @Test fun aFilledGapOrLowReadingIsNotCountedInTheParabolaCorrelation() {
+        val withFilledGap = generateValidBgData().also { it[3] = it[3].copy(value = 150.0, filledGap = true) }
+        val withLowReading = generateValidBgData().also { it[3] = it[3].copy(value = 30.0) }
+        for (data in listOf(withFilledGap, withLowReading)) {
+            whenever(autosensDataStore.getStatusDataCopy()).thenReturn(data)
+            val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, deltaCalculator, preferences).getGlucoseStatusData(false)!!
+            assertThat(glucoseStatus.corrSqu).isGreaterThan(0.9)
+        }
+    }
+
     @Test fun oneRecordShouldProduceZeroDeltas() {
         whenever(autosensDataStore.getStatusDataCopy()).thenReturn(generateOneCurrentRecordBgData())
         val glucoseStatus = GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, deltaCalculator, preferences).getGlucoseStatusData(false)!!

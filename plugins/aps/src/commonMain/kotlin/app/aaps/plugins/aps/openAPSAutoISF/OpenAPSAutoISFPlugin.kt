@@ -378,26 +378,22 @@ open class OpenAPSAutoISFPlugin(
             rxBus.send(EventResetOpenAPSGui(msg))
             return@withContext
         }
-        var sensitivityRatio = 1.0
         // TODO eliminate
         val target_bg = (minBg + maxBg) / 2
         val exerciseModeActive = highTemptargetRaisesSensitivity && isTempTarget && Constants.isAboveNormalTarget(target_bg)
         val resistanceModeActive = oapsProfile.low_temptarget_lowers_sensitivity && isTempTarget && Constants.isBelowNormalTarget(target_bg)
-        if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
-            if (exerciseModeActive || resistanceModeActive) {
-                val resistanceMax = min(1.5, preferences.get(DoubleKey.AutosensMax))
-                val c = (oapsProfile.half_basal_exercise_target - normalTarget).toDouble()
-                if (c * (c + target_bg - normalTarget) <= 0.0) {
-                    sensitivityRatio = resistanceMax
-                } else {
-                    sensitivityRatio = c / (c + target_bg - normalTarget)
-                    sensitivityRatio = min(sensitivityRatio, resistanceMax)
-                    sensitivityRatio = round(sensitivityRatio, 2)
-                }
-            } else {
-                sensitivityRatio = activitySensitivityRatio(autosensResult.ratio, activityRatio, stepActivityDetected, preferences.get(DoubleKey.AutosensMax))
-            }
-        }
+        val sensitivityRatio = autoIsfSensitivityRatio(
+            autosensRatio = autosensResult.ratio,
+            activityRatio = activityRatio,
+            activityDetected = stepActivityDetected,
+            inactivityDetected = stepInactivityDetected,
+            exerciseModeActive = exerciseModeActive,
+            resistanceModeActive = resistanceModeActive,
+            targetBg = target_bg,
+            halfBasalExerciseTarget = oapsProfile.half_basal_exercise_target.toDouble(),
+            autosensMax = preferences.get(DoubleKey.AutosensMax),
+            normalTarget = normalTarget.toDouble()
+        )
         var iobTH_reduction_ratio = 1.0
         var use_iobTH = false
         if (iobThresholdPercent != 100) {
@@ -555,6 +551,9 @@ open class OpenAPSAutoISFPlugin(
         return iobCobCalculator.getLastAutosensDataWithWaitForCalculationFinish("OpenAPSAutoISFPlugin")?.autosensResult?.ratio ?: 1.0
     }
 
+    // Temp targets no longer switch the monitor off. When a temp target sets the sensitivity, that ratio
+    // takes precedence in autoIsfSensitivityRatio, so the two can still not lower sensitivity twice.
+    @Suppress("UNUSED_PARAMETER")
     suspend fun activityMonitor(steps: MonitorSteps?, isTempTarget: Boolean, bg: Double, target_bg: Double, now: Int): Double {
         // AutoISF fork: the phone steps go into the step table only when the monitor uses them (source Phone, or
         // Automatic without fresh watch steps). So the steps graph, the steps automation and Nightscout show the
@@ -597,8 +596,6 @@ open class OpenAPSAutoISFPlugin(
 
         if (!activityDetection) {
             consoleLog.add("Activity monitor disabled in settings")
-        } else if (isTempTarget) {
-            consoleLog.add("Activity monitor disabled: tempTarget")
         } else if (steps == null) {
             consoleLog.add("Activity monitor disabled: no steps from the watch in the last 10m")
         } else if (!steps.fromWatch && !phoneMoved) {
@@ -662,26 +659,20 @@ open class OpenAPSAutoISFPlugin(
         val activityRatio = activity.ratio
         val stepActivityDetected = activity.activityDetected
         val stepInactivityDetected = activity.inactivityDetected
-        var sensitivityRatio = 1.0
         val exerciseModeActive = high_temptarget_raises_sensitivity && isTempTarget && Constants.isAboveNormalTarget(target_bg)
         val resistanceModeActive = preferences.get(BooleanKey.ApsAutoIsfLowTtLowersSens) && isTempTarget && Constants.isBelowNormalTarget(target_bg)
-        if (exerciseModeActive || resistanceModeActive || stepActivityDetected || stepInactivityDetected) {
-            if (exerciseModeActive || resistanceModeActive) {
-                val resistanceMax = min(1.5, preferences.get(DoubleKey.AutosensMax))
-                val c = (getHalfBasalExerciseTargetMgdl() - normalTarget).toDouble()
-                if (c * (c + target_bg - normalTarget) <= 0.0) {
-                    sensitivityRatio = resistanceMax
-                } else {
-                    sensitivityRatio = c / (c + target_bg - normalTarget)
-                }
-                sensitivityRatio = min(sensitivityRatio, resistanceMax)
-                sensitivityRatio = round(sensitivityRatio, 2)
-            } else {
-                sensitivityRatio = activitySensitivityRatio(autosensRatioOfRun, activityRatio, stepActivityDetected, preferences.get(DoubleKey.AutosensMax))
-            }
-        } else {
-            sensitivityRatio = autosensRatioOfRun
-        }
+        val sensitivityRatio = autoIsfSensitivityRatio(
+            autosensRatio = autosensRatioOfRun,
+            activityRatio = activityRatio,
+            activityDetected = stepActivityDetected,
+            inactivityDetected = stepInactivityDetected,
+            exerciseModeActive = exerciseModeActive,
+            resistanceModeActive = resistanceModeActive,
+            targetBg = target_bg,
+            halfBasalExerciseTarget = getHalfBasalExerciseTargetMgdl().toDouble(),
+            autosensMax = preferences.get(DoubleKey.AutosensMax),
+            normalTarget = normalTarget.toDouble()
+        )
         // One return for both cases; it also tells the compiler that glucose_status is not null below.
         // (A second autosens lookup used to follow here. Its result was never used, and when it found no
         // data it returned the plain profile ISF, without the activity / temp target ratio and unrounded.

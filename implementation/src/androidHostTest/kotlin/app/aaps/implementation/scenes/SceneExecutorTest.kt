@@ -418,6 +418,8 @@ class SceneExecutorTest : TestBaseWithProfile() {
                 priorAutoIsf = ActiveSceneState.AutoIsfPrior(enabled = true, iobThPercent = 100)
             )
         )
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(false)
+        whenever(preferences.get(IntKey.ApsAutoIsfIobThPercent)).thenReturn(60)
 
         sut.deactivate()
 
@@ -432,10 +434,28 @@ class SceneExecutorTest : TestBaseWithProfile() {
                 priorAutoIsf = ActiveSceneState.AutoIsfPrior(enabled = true, iobThPercent = 100)
             )
         )
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(false)
+        whenever(preferences.get(IntKey.ApsAutoIsfIobThPercent)).thenReturn(60)
 
         sut.onExpiry()
 
         verify(preferences).put(BooleanKey.ApsUseAutoIsfWeights, true)
         verify(preferences).put(IntKey.ApsAutoIsfIobThPercent, 100)
+    }
+
+    @Test fun `an AutoISF setting changed during the scene is not overwritten at the end`() = runBlocking {
+        whenever(activeSceneManager.getActiveState()).thenReturn(
+            ActiveSceneState(
+                scene = autoIsfScene, activatedAt = 1000L, durationMs = 0L,
+                priorAutoIsf = ActiveSceneState.AutoIsfPrior(enabled = true, iobThPercent = 100)
+            )
+        )
+        whenever(preferences.get(BooleanKey.ApsUseAutoIsfWeights)).thenReturn(false)
+        whenever(preferences.get(IntKey.ApsAutoIsfIobThPercent)).thenReturn(70)
+
+        sut.deactivate()
+
+        verify(preferences).put(BooleanKey.ApsUseAutoIsfWeights, true)
+        verify(preferences, never()).put(eq(IntKey.ApsAutoIsfIobThPercent), any<Int>())
     }
 }

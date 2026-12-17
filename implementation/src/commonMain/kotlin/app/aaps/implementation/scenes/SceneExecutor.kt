@@ -644,12 +644,41 @@ class SceneExecutor(
                 }
 
                 is SceneAction.AutoIsfSettings -> {
-                    state.priorAutoIsf?.let { prior ->
-                        prior.enabled?.let { preferences.put(BooleanKey.ApsUseAutoIsfWeights, it) }
-                        prior.acceWeight?.let { preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, it) }
-                        prior.iobThPercent?.let { preferences.put(IntKey.ApsAutoIsfIobThPercent, it) }
+                    val prior = state.priorAutoIsf
+                    if (prior == null) {
+                        SceneExecutionResult.ActionResult(action, success = true)
+                    } else {
+                        action.enabled?.let { applied ->
+                            prior.enabled?.let { previous ->
+                                if (preferences.get(BooleanKey.ApsUseAutoIsfWeights) == applied) {
+                                    preferences.put(BooleanKey.ApsUseAutoIsfWeights, previous)
+                                } else {
+                                    aapsLogger.info(LTag.UI, "Skipping AutoISF enable revert — setting was changed during scene")
+                                }
+                            }
+                        }
+                        action.acceWeight?.let { requested ->
+                            prior.acceWeight?.let { previous ->
+                                val applied = requested.coerceIn(DoubleKey.ApsAutoIsfBgAccelWeight.min, DoubleKey.ApsAutoIsfBgAccelWeight.max)
+                                if (preferences.get(DoubleKey.ApsAutoIsfBgAccelWeight) == applied) {
+                                    preferences.put(DoubleKey.ApsAutoIsfBgAccelWeight, previous)
+                                } else {
+                                    aapsLogger.info(LTag.UI, "Skipping AutoISF acce weight revert — setting was changed during scene")
+                                }
+                            }
+                        }
+                        action.iobThPercent?.let { requested ->
+                            prior.iobThPercent?.let { previous ->
+                                val applied = requested.coerceIn(IntKey.ApsAutoIsfIobThPercent.min, IntKey.ApsAutoIsfIobThPercent.max)
+                                if (preferences.get(IntKey.ApsAutoIsfIobThPercent) == applied) {
+                                    preferences.put(IntKey.ApsAutoIsfIobThPercent, previous)
+                                } else {
+                                    aapsLogger.info(LTag.UI, "Skipping AutoISF iobTH revert — setting was changed during scene")
+                                }
+                            }
+                        }
+                        SceneExecutionResult.ActionResult(action, success = true)
                     }
-                    SceneExecutionResult.ActionResult(action, success = true)
                 }
 
                 is SceneAction.LoopModeChange  -> {

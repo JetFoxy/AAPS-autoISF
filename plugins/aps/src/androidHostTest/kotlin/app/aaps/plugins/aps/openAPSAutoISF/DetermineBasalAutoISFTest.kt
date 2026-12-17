@@ -349,4 +349,12 @@ class DetermineBasalAutoISFTest : TestBaseWithProfile() {
         assertThat(enableSmbAlwaysWithTempTarget(100.0)).isFalse()
         assertThat(enableSmbAlwaysWithTempTarget(5.6 * Constants.MMOLL_TO_MGDL)).isFalse()
     }
+
+    @Test
+    fun `the SMB off reason is the decision itself`() {
+        run(noMeal())
+
+        assertThat(sut.lastSmbOn).isFalse()
+        assertThat(sut.lastSmbOffReason).isEqualTo("SMB disabled (!microBolusAllowed)")
+    }
 }

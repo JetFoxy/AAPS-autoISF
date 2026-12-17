@@ -17,8 +17,8 @@ fun IobCobChipsRow(
     onIobChipClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // AutoISF fork: no carbs on board and none required - the COB chip would only say "0 g", so it is left out
-    if (cobUiState.cobValue <= 0.0 && cobUiState.carbsReq <= 0) {
+    // AutoISF fork: no carbs on board, none required and none coming - the COB chip would only say "0 g", so it is left out
+    if (cobUiState.cobValue <= 0.0 && cobUiState.carbsReq <= 0 && cobUiState.futureCarbs <= 0.0) {
         IobChip(state = iobUiState, onClick = onIobChipClick, showIcon = true, modifier = modifier)
         return
     }

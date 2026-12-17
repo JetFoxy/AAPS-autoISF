@@ -40,4 +40,21 @@ class ActivitySensitivityTest {
         assertThat(activitySensitivityRatio(autosensRatio = 1.0, activityRatio = 1.3, activityDetected = false, autosensMax = 1.2)).isEqualTo(1.2)
     }
 
+    /** Defect 1: the neutral run used to keep 1.0 in the plugin and the autosens ratio in determine_basal. */
+    @Test
+    fun `a neutral run keeps the autosens ratio for iobTH`() {
+        assertThat(
+            autoIsfSensitivityRatio(
+                autosensRatio = 0.8,
+                activityRatio = 1.0,
+                activityDetected = false,
+                inactivityDetected = false,
+                exerciseModeActive = false,
+                resistanceModeActive = false,
+                targetBg = 100.0,
+                halfBasalExerciseTarget = 160.0,
+                autosensMax = 1.2
+            )
+        ).isEqualTo(0.8)
+    }
 }

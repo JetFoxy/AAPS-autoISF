@@ -2,6 +2,7 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
+import app.aaps.core.interfaces.automation.AutomationStateInterface
 import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
 import app.aaps.core.interfaces.bgQualityCheck.BgQualityCheck
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
@@ -99,6 +100,23 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
 
         assertThat(result).isWithin(0.05).of(effectiveProfile.getProfileIsfMgdl() / 0.8)
         verify(iobCobCalculator, never()).getLastAutosensDataWithWaitForCalculationFinish(any())
+    }
+
+    @Test
+    fun `a temp target does not switch off the activity monitor`() = runBlocking<Unit> {
+        whenever(preferences.get(BooleanKey.ActivityMonitorDetection)).thenReturn(true)
+        whenever(preferences.get(DoubleKey.ActivityScaleFactor)).thenReturn(1.0)
+        whenever(preferences.get(DoubleKey.InactivityScaleFactor)).thenReturn(1.0)
+        whenever(preferences.get(BooleanKey.ActivityMonitorOvernight)).thenReturn(false)
+        whenever(preferences.get(IntKey.ActivityMonitorIdleStart)).thenReturn(0)
+        whenever(preferences.get(IntKey.ActivityMonitorIdleEnd)).thenReturn(0)
+        whenever(dateUtil.now()).thenReturn(1_000_000L)
+        openAPSAutoISFPlugin.automationStateService = mock<AutomationStateInterface>()
+        val steps = MonitorSteps(last5 = 400, before5 = 0, before10 = 0, last30 = 0, last60 = 0, fromWatch = true)
+
+        val ratio = openAPSAutoISFPlugin.activityMonitor(steps, isTempTarget = true, bg = 150.0, target_bg = 100.0, now = 12)
+
+        assertThat(ratio).isWithin(0.001).of(0.7)
     }
 
     @Test

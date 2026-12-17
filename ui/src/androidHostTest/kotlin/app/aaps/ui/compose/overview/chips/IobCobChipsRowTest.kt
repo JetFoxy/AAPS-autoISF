@@ -71,14 +71,28 @@ class IobCobChipsRowTest {
         return with(compose.density) { node.boundsInRoot.left.toDp() }
     }
 
-    private fun setRow(carbsReq: Int) {
+    /** A zero COB with future carbs still has a chip, with the "(6)" text and its tap target. */
+    @Test
+    fun `a zero COB chip stays while future carbs exist`() {
+        setRow(carbsReq = 0, cobValue = 0.0, futureCarbs = 6.0, cobText = "0 g(6)")
+
+        val nodes = compose.onAllNodes(hasText("0 g(6)"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertThat(nodes.any { it.boundsInRoot.width > 0f }).isTrue()
+    }
+
+    private fun setRow(
+        carbsReq: Int,
+        cobValue: Double = 43.0,
+        futureCarbs: Double = 0.0,
+        cobText: String = COB_TEXT
+    ) {
         compose.setContent {
             MaterialTheme {
                 // Portrait next to the BG circle: wide enough for the texts, not for the icons as well.
                 Box(Modifier.width(NARROW_ROW)) {
                     IobCobChipsRow(
                         iobUiState = IobUiState(text = "2.66 U", iobTotal = 2.66),
-                        cobUiState = CobUiState(text = COB_TEXT, carbsReq = carbsReq, cobValue = 43.0),
+                        cobUiState = CobUiState(text = cobText, carbsReq = carbsReq, cobValue = cobValue, futureCarbs = futureCarbs),
                         onIobChipClick = {}
                     )
                 }

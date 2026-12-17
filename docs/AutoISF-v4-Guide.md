@@ -91,8 +91,9 @@ Same rules and steps as in 3.2.1, with two safety limits:
 - Activity never gives more insulin than autosens alone would.
 - Inactivity never overrules an autosens that says "more sensitive", and never goes above autosens max.
 
-The activity monitor and the activity classifier are **off during every temp target**, so with exercise mode
-(a high temp target) sensitivity is never lowered twice.
+The activity monitor stays on during a temp target. When a temp target sets the sensitivity (exercise mode
+or low temp target lowers sensitivity), that ratio takes precedence over the activity ratio, so sensitivity
+is still never lowered twice.
 
 ### 4.5 Scenes and automations
 

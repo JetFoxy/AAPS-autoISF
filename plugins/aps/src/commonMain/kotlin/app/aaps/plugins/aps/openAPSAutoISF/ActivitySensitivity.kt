@@ -1,5 +1,46 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
+import app.aaps.core.data.configuration.Constants
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+/**
+ * The sensitivity ratio used for the basal and iobTH calculations of one AutoISF run.
+ *
+ * A temp target that sets the sensitivity (exercise mode or low temp target lowers sensitivity) takes
+ * precedence over the activity monitor. Otherwise detected activity or inactivity adjusts autosens, and
+ * a neutral run keeps the autosens ratio.
+ */
+internal fun autoIsfSensitivityRatio(
+    autosensRatio: Double,
+    activityRatio: Double,
+    activityDetected: Boolean,
+    inactivityDetected: Boolean,
+    exerciseModeActive: Boolean,
+    resistanceModeActive: Boolean,
+    targetBg: Double,
+    halfBasalExerciseTarget: Double,
+    autosensMax: Double,
+    normalTarget: Double = Constants.NORMAL_TARGET_MGDL.toDouble()
+): Double =
+    when {
+        exerciseModeActive || resistanceModeActive -> {
+            val resistanceMax = min(1.5, autosensMax)
+            val c = halfBasalExerciseTarget - normalTarget
+            val ratio = if (c * (c + targetBg - normalTarget) <= 0.0) resistanceMax
+            else min(c / (c + targetBg - normalTarget), resistanceMax)
+            roundSensitivityRatio(ratio)
+        }
+
+        activityDetected || inactivityDetected ->
+            activitySensitivityRatio(autosensRatio, activityRatio, activityDetected, autosensMax)
+
+        else -> autosensRatio
+    }
+
+private fun roundSensitivityRatio(value: Double): Double =
+    if (!value.isFinite()) value else (value * 100.0).roundToLong() / 100.0
+
 /**
  * Sensitivity ratio to use while the activity monitor reports activity or inactivity.
  *
